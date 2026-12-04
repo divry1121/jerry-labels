@@ -33,6 +33,7 @@ details{margin-top:16px;color:var(--mut)}input[type=number]{width:70px;font:inhe
 <div id="msg"></div>
 <div id="prev"><canvas id="cv"></canvas><div id="sum"></div></div>
 <button id="bt">חבר מדפסת</button>
+<div id="dbg" style="font-size:13px;color:#888;margin-top:6px"></div>
 <div id="hist"></div>
 <details><summary>הגדרות מדבקה</summary>
 <p>רוחב (מ"מ) <input id="wmm" type="number" value="40"> גובה (מ"מ) <input id="hmm" type="number" value="30"></p>
@@ -105,17 +106,21 @@ function wrap(x,t,max){const w=t.split(' ');const out=[];let cur='';for(const v 
 
 // ---------- מדפסת ----------
 async function connect(){
-  const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[0xff00,0xae30,0x18f0,0xffe0,'49535343-fe7d-4ae5-8fa9-9fafd205e455','e7810a71-73ae-499d-8c15-faa9aef0c3f2']});
-  dev.addEventListener('gattserverdisconnected',()=>{ch=null;say('המדפסת התנתקה')});
+  const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'Q'},{namePrefix:'M1'},{namePrefix:'M2'},{namePrefix:'Phomemo'},{services:[0xff00]}],optionalServices:[0xff00,0xae30,0x18f0,0xffe0,'49535343-fe7d-4ae5-8fa9-9fafd205e455','e7810a71-73ae-499d-8c15-faa9aef0c3f2']});
+  dev.addEventListener('gattserverdisconnected',()=>{ch=null;$('bt').textContent='חבר מדפסת';say('המדפסת התנתקה')});
   const srv=await dev.gatt.connect();
-  for(const s of await srv.getPrimaryServices()){for(const c of await s.getCharacteristics()){if(c.properties.writeWithoutResponse||c.properties.write){ch=c;break}}if(ch)break}
+  const all=[];
+  for(const s of await srv.getPrimaryServices()){for(const c of await s.getCharacteristics()){if(c.properties.writeWithoutResponse||c.properties.write)all.push(c)}}
+  const pick=u=>all.find(c=>c.uuid.startsWith('0000'+u));
+  ch=pick('ff02')||pick('ae01')||pick('ff01')||all[0]||null;
   if(!ch)throw new Error('לא נמצא ערוץ כתיבה');
   $('bt').textContent='מחובר: '+(dev.name||'מדפסת');
+  $('dbg').textContent=(dev.name||'?')+' · '+ch.uuid.slice(4,8);
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function send(bytes){
-  for(let i=0;i<bytes.length;i+=100){const part=bytes.slice(i,i+100);
-    if(ch.properties.writeWithoutResponse)await ch.writeValueWithoutResponse(part);else await ch.writeValue(part);await sleep(15)}
+  for(let i=0;i<bytes.length;i+=128){const part=bytes.slice(i,i+128);
+    if(ch.properties.writeWithoutResponse)await ch.writeValueWithoutResponse(part);else await ch.writeValue(part);await sleep(25)}
 }
 function raster(){
   const c=$('cv'),W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data,wb=W/8;
@@ -128,7 +133,7 @@ async function print(L){
   draw(L);const img=raster(),dens=Math.max(1,Math.min(15,+$('dens').value||10));
   for(let i=1;i<=L.count;i++){
     say('מדפיס '+i+' מתוך '+L.count);
-    await send(new Uint8Array([0x1b,0x4e,0x0d,5, 0x1b,0x4e,0x04,dens, 0x1f,0x11,0x0a]));
+    await send(new Uint8Array([0x1b,0x40, 0x1b,0x4e,0x0d,5, 0x1b,0x4e,0x04,dens, 0x1f,0x11,0x0a]));
     await send(img);
     await send(new Uint8Array([0x1f,0xf0,0x05,0x00, 0x1f,0xf0,0x03,0x00]));
     await sleep(600);
