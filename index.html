@@ -26,7 +26,7 @@ details{margin-top:16px;color:var(--mut)}input[type=number]{width:70px;font:inhe
 </style>
 </head>
 <body>
-<h1>מדבקות ג'רי <small style="font-size:13px;color:#888">גרסה 7</small></h1>
+<h1>מדבקות ג'רי <small style="font-size:13px;color:#888">גרסה 8</small></h1>
 <button id="mic">🎤 לחץ ודבר</button>
 <input id="txt" placeholder="או כתוב: מוצרלה 5 מדבקות תוקף 7 ימים">
 <div class="row"><button id="go">הדפס</button><button id="stop">עצור</button></div>
@@ -105,19 +105,22 @@ const fmt=d=>String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padS
 // ---------- ציור מדבקה ----------
 function draw(L){
   const W=Math.round($('wmm').value*DOT/8)*8, H=Math.round($('hmm').value*DOT), c=$('cv'), x=c.getContext('2d');
-  c.width=W;c.height=H;c.style.width='';c.style.maxWidth=Math.min(W*1.2,480)+'px'; // תצוגה בלבד – מתכווצת לרוחב המסך; גודל ההדפסה לא משתנה
+  c.width=W;c.height=H;c.style.width='';c.style.maxWidth=Math.min(W*1.2,480)+'px'; // תצוגה בלבד
   x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#000';x.direction='rtl';x.textAlign='center';x.textBaseline='middle';
+  // שוליים בטוחים – לפי ההדפסה בפועל: צד ימין/שמאל ותחתית נחתכו
+  const MX=Math.round(W*0.09), MT=Math.round(H*0.07), MB=Math.round(H*0.11), IW=W-2*MX, IH=H-MT-MB;
   const lines=L.exp?['יוצר: '+fmt(L.made),'בתוקף עד: '+fmt(L.exp)]:[];
-  let small=Math.round(H*0.16);
+  let small=Math.round(H*0.12);
   x.font='bold '+small+'px Arial';
-  while(small>10&&lines.some(t=>x.measureText(t).width>W-10)){small--;x.font='bold '+small+'px Arial'} // שורות התאריך נכנסות ברוחב
-  const area=H-lines.length*small*1.15-8;
-  // שם המוצר – עד 2 שורות, הכי גדול שנכנס גם בגובה וגם ברוחב
+  while(small>10&&lines.some(t=>x.measureText(t).width>IW)){small--;x.font='bold '+small+'px Arial'}
+  const dh=lines.length?lines.length*small*1.2+6:0, area=IH-dh;
+  // שם המוצר – עד 2 שורות, הכי גדול שנכנס בתוך השוליים
   let fs=Math.round(area*0.8), rows;
-  for(;fs>12;fs-=2){x.font='bold '+fs+'px Arial';rows=wrap(x,L.name,W-12);if(rows.length*fs*1.1<=area&&rows.length<=2&&rows.every(r=>x.measureText(r).width<=W-12))break}
-  rows.forEach((r,i)=>x.fillText(r,W/2,area/2-(rows.length-1)*fs*0.55+i*fs*1.1+4));
+  for(;fs>12;fs-=2){x.font='bold '+fs+'px Arial';rows=wrap(x,L.name,IW);if(rows.length*fs*1.1<=area&&rows.length<=2&&rows.every(r=>x.measureText(r).width<=IW))break}
+  const top=MT+area/2-(rows.length-1)*fs*0.55;
+  rows.forEach((r,i)=>x.fillText(r,W/2,top+i*fs*1.1));
   x.font='bold '+small+'px Arial';
-  lines.forEach((t,i)=>x.fillText(t,W/2,area+small*0.6+i*small*1.15));
+  lines.forEach((t,i)=>x.fillText(t,W/2,MT+area+6+small*0.6+i*small*1.2));
   $('sum').textContent=L.name+' · '+L.count+' מדבקות'+(L.exp?' · עד '+fmt(L.exp):' · בלי תאריך');
 }
 function wrap(x,t,max){const w=t.split(' ');const out=[];let cur='';for(const v of w){const n=cur?cur+' '+v:v;if(x.measureText(n).width>max&&cur){out.push(cur);cur=v}else cur=n}if(cur)out.push(cur);return out}
