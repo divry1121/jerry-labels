@@ -16,7 +16,9 @@ button{font:inherit;border:0;border-radius:14px;padding:14px;cursor:pointer}
 .row{display:flex;gap:8px;margin-top:10px}.row>*{flex:1}
 #go{background:#111;color:#fff}#stop{background:#ccc}
 #prev{margin-top:12px;background:var(--box);border-radius:12px;padding:10px;text-align:center}
-#cv{border:1px solid #999;max-width:100%;background:#fff;image-rendering:pixelated}
+#prev{overflow:hidden}
+#cv{display:block;margin:0 auto;border:1px solid #999;width:100%;max-width:100%;height:auto;background:#fff;image-rendering:pixelated}
+html,body{overflow-x:hidden}
 #msg{min-height:28px;font-weight:bold;margin-top:8px}
 #bt{background:#ddd;width:100%;margin-top:10px}
 #hist button{background:var(--box);margin:4px;padding:10px 12px;font-size:16px}
@@ -84,13 +86,16 @@ const fmt=d=>String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padS
 // ---------- ציור מדבקה ----------
 function draw(L){
   const W=Math.round($('wmm').value*DOT/8)*8, H=Math.round($('hmm').value*DOT), c=$('cv'), x=c.getContext('2d');
-  c.width=W;c.height=H;c.style.width=Math.min(W*1.2,480)+'px';
+  c.width=W;c.height=H;c.style.width='';c.style.maxWidth=Math.min(W*1.2,480)+'px'; // תצוגה בלבד – מתכווצת לרוחב המסך; גודל ההדפסה לא משתנה
   x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#000';x.direction='rtl';x.textAlign='center';x.textBaseline='middle';
   const lines=L.exp?['יוצר: '+fmt(L.made),'בתוקף עד: '+fmt(L.exp)]:[];
-  const small=Math.round(H*0.16), area=H-lines.length*small*1.15-8;
-  // שם המוצר – עד 2 שורות, הכי גדול שנכנס
+  let small=Math.round(H*0.16);
+  x.font='bold '+small+'px Arial';
+  while(small>10&&lines.some(t=>x.measureText(t).width>W-10)){small--;x.font='bold '+small+'px Arial'} // שורות התאריך נכנסות ברוחב
+  const area=H-lines.length*small*1.15-8;
+  // שם המוצר – עד 2 שורות, הכי גדול שנכנס גם בגובה וגם ברוחב
   let fs=Math.round(area*0.8), rows;
-  for(;fs>12;fs-=2){x.font='bold '+fs+'px Arial';rows=wrap(x,L.name,W-12);if(rows.length*fs*1.1<=area&&rows.length<=2)break}
+  for(;fs>12;fs-=2){x.font='bold '+fs+'px Arial';rows=wrap(x,L.name,W-12);if(rows.length*fs*1.1<=area&&rows.length<=2&&rows.every(r=>x.measureText(r).width<=W-12))break}
   rows.forEach((r,i)=>x.fillText(r,W/2,area/2-(rows.length-1)*fs*0.55+i*fs*1.1+4));
   x.font='bold '+small+'px Arial';
   lines.forEach((t,i)=>x.fillText(t,W/2,area+small*0.6+i*small*1.15));
