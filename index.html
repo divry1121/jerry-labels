@@ -44,7 +44,7 @@ details{margin-top:16px;color:var(--mut)}input[type=number]{width:70px;font:inhe
 {
 const $=id=>document.getElementById(id);
 const DOT=8; // 203dpi ≈ 8 נקודות למ"מ
-let ch=null, timer=null, last=null;
+let ch=null, timer=null, last=null, pending=null;
 
 // ---------- הגדרות ----------
 const ls={get(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
@@ -129,7 +129,8 @@ function raster(){
   return out;
 }
 async function print(L){
-  if(!ch){say('לחץ "חבר מדפסת" ובחר את המדפסת');await connect()}
+  if(!ch){pending=L;say('⬇ לחץ "חבר מדפסת" – ההדפסה תצא מיד אחרי החיבור');$('bt').style.background='#e8531f';$('bt').style.color='#fff';return}
+  pending=null;
   draw(L);const img=raster(),dens=Math.max(1,Math.min(15,+$('dens').value||10));
   for(let i=1;i<=L.count;i++){
     say('מדפיס '+i+' מתוך '+L.count);
@@ -142,16 +143,17 @@ async function print(L){
 }
 
 // ---------- זרימה ----------
+function heb(e){const m=String(e&&e.message||e);if(/cancel/i.test(m))return 'לא נבחרה מדפסת';if(/gesture/i.test(m))return 'לחץ "חבר מדפסת"';if(/not supported|undefined/i.test(m))return 'הדפדפן לא תומך בבלוטות׳ – פתח בכרום';if(/GATT|disconnect|network/i.test(m))return 'החיבור למדפסת נכשל – ודא שהיא דולקת ושאין טלפון אחר מחובר אליה';return 'שגיאה: '+m}
 function say(t){$('msg').textContent=t}
 function handle(text){
   clearInterval(timer);const L=parse(text);if(!L.name){say('לא שמעתי שם מוצר – נסה שוב');return}
   last=L;$('txt').value=text;draw(L);let n=3;say('מדפיס בעוד '+n+'…');
-  timer=setInterval(()=>{n--;if(n>0)say('מדפיס בעוד '+n+'…');else{clearInterval(timer);print(L).catch(e=>say('שגיאה: '+e.message))}},1000);
+  timer=setInterval(()=>{n--;if(n>0)say('מדפיס בעוד '+n+'…');else{clearInterval(timer);print(L).catch(e=>say(heb(e)))}},1000);
 }
 $('stop').onclick=()=>{clearInterval(timer);say('נעצר')};
-$('go').onclick=()=>{clearInterval(timer);const L=parse($('txt').value);if(!L.name)return say('אין שם מוצר');last=L;print(L).catch(e=>say('שגיאה: '+e.message))};
+$('go').onclick=()=>{clearInterval(timer);const L=parse($('txt').value);if(!L.name)return say('אין שם מוצר');last=L;print(L).catch(e=>say(heb(e)))};
 $('txt').onkeydown=e=>{if(e.key==='Enter')handle($('txt').value)};
-$('bt').onclick=()=>connect().then(()=>say('המדפסת מחוברת')).catch(e=>say('שגיאה: '+e.message));
+$('bt').onclick=()=>connect().then(()=>{$('bt').style.background='';$('bt').style.color='';say('המדפסת מחוברת');if(pending)print(pending).catch(e=>say(heb(e)))}).catch(e=>say(heb(e)));
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 if(SR){const r=new SR();r.lang='he-IL';r.interimResults=false;r.maxAlternatives=1;
   r.onresult=e=>handle(e.results[0][0].transcript);
