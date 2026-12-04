@@ -33,6 +33,7 @@ details{margin-top:16px;color:var(--mut)}input[type=number]{width:70px;font:inhe
 <div id="msg"></div>
 <div id="prev"><canvas id="cv"></canvas><div id="sum"></div></div>
 <button id="bt">חבר מדפסת</button>
+<div id="bmsg" style="font-weight:bold;min-height:24px;margin-top:6px"></div>
 <div id="dbg" style="font-size:13px;color:#888;margin-top:6px"></div>
 <div id="hist"></div>
 <details><summary>הגדרות מדבקה</summary>
@@ -144,7 +145,7 @@ async function print(L){
 
 // ---------- זרימה ----------
 function heb(e){const m=String(e&&e.message||e);if(/cancel/i.test(m))return 'לא נבחרה מדפסת';if(/gesture/i.test(m))return 'לחץ "חבר מדפסת"';if(/not supported|undefined/i.test(m))return 'הדפדפן לא תומך בבלוטות׳ – פתח בכרום';if(/GATT|disconnect|network/i.test(m))return 'החיבור למדפסת נכשל – ודא שהיא דולקת ושאין טלפון אחר מחובר אליה';return 'שגיאה: '+m}
-function say(t){$('msg').textContent=t}
+function say(t){$('msg').textContent=t;$('bmsg').textContent=t}
 function handle(text){
   clearInterval(timer);const L=parse(text);if(!L.name){say('לא שמעתי שם מוצר – נסה שוב');return}
   last=L;$('txt').value=text;draw(L);let n=3;say('מדפיס בעוד '+n+'…');
@@ -153,7 +154,7 @@ function handle(text){
 $('stop').onclick=()=>{clearInterval(timer);say('נעצר')};
 $('go').onclick=()=>{clearInterval(timer);const L=parse($('txt').value);if(!L.name)return say('אין שם מוצר');last=L;print(L).catch(e=>say(heb(e)))};
 $('txt').onkeydown=e=>{if(e.key==='Enter')handle($('txt').value)};
-$('bt').onclick=()=>connect().then(()=>{$('bt').style.background='';$('bt').style.color='';say('המדפסת מחוברת');if(pending)print(pending).catch(e=>say(heb(e)))}).catch(e=>say(heb(e)));
+$('bt').onclick=()=>{say('מחפש מדפסת…');if(!navigator.bluetooth){say('אין בלוטות׳ בדפדפן הזה – פתח את הכתובת באפליקציית כרום');return}return connect().then(()=>{$('bt').style.background='';$('bt').style.color='';say('המדפסת מחוברת');if(pending)print(pending).catch(e=>say(heb(e)))}).catch(e=>say(heb(e)))};
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 if(SR){const r=new SR();r.lang='he-IL';r.interimResults=false;r.maxAlternatives=1;
   r.onresult=e=>handle(e.results[0][0].transcript);
