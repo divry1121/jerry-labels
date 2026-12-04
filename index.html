@@ -26,7 +26,7 @@ details{margin-top:16px;color:var(--mut)}input[type=number]{width:70px;font:inhe
 </style>
 </head>
 <body>
-<h1>מדבקות ג'רי <small style="font-size:13px;color:#888">גרסה 13</small></h1>
+<h1>מדבקות ג'רי <small style="font-size:13px;color:#888">גרסה 14</small></h1>
 <button id="mic">🎤 לחץ ודבר</button>
 <input id="txt" placeholder="או כתוב: מוצרלה 5 מדבקות תוקף 7 ימים">
 <div class="row"><button id="go">הדפס</button><button id="stop">עצור</button></div>
@@ -128,12 +128,20 @@ function wrap(x,t,max){const w=t.split(' ');const out=[];let cur='';for(const v 
 
 // ---------- מדפסת ----------
 async function connect(){
-  const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'Q'},{namePrefix:'M1'},{namePrefix:'M2'},{namePrefix:'Phomemo'},{services:[0xff00]}],optionalServices:[0xff00,0xae30,0x18f0,0xffe0,'49535343-fe7d-4ae5-8fa9-9fafd205e455','e7810a71-73ae-499d-8c15-faa9aef0c3f2']});
+  const U=h=>'0000'+h+'-0000-1000-8000-00805f9b34fb'; // UUID מלא – דפדפני אייפון לא תמיד מקבלים מספר קצר
+  const OPT=[U('ff00'),U('ae30'),U('18f0'),U('ffe0'),'49535343-fe7d-4ae5-8fa9-9fafd205e455','e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+  const tries=[
+    {filters:[{namePrefix:'Q'},{namePrefix:'M1'},{namePrefix:'M2'},{namePrefix:'Phomemo'},{services:[U('ff00')]}],optionalServices:OPT},
+    {filters:[{namePrefix:'Q'},{namePrefix:'M1'},{namePrefix:'M2'}],optionalServices:OPT},
+    {acceptAllDevices:true,optionalServices:OPT}];
+  let dev=null,lastErr=null;
+  for(const o of tries){try{dev=await navigator.bluetooth.requestDevice(o);break}catch(e){lastErr=e;if(/cancel/i.test(String(e&&e.message||e))&&e.name==='NotFoundError'&&!/2$/.test(String(e.message)))throw e}}
+  if(!dev)throw lastErr||new Error('לא נמצאה מדפסת');
   dev.addEventListener('gattserverdisconnected',()=>{ch=null;$('bt').textContent='חבר מדפסת';say('המדפסת התנתקה')});
   const srv=await dev.gatt.connect();
   const all=[];
   let svcs=[];try{svcs=await srv.getPrimaryServices()}catch(e){}
-  if(!svcs.length){for(const u of [0xff00,0xae30,0x18f0,0xffe0]){try{svcs.push(await srv.getPrimaryService(u))}catch(e){}}} // דפדפנים באייפון (Bluefy) לפעמים לא מחזירים רשימה מלאה
+  if(!svcs.length){for(const u of ['ff00','ae30','18f0','ffe0'].map(h=>'0000'+h+'-0000-1000-8000-00805f9b34fb')){try{svcs.push(await srv.getPrimaryService(u))}catch(e){}}} // דפדפנים באייפון (Bluefy) לפעמים לא מחזירים רשימה מלאה
   for(const s of svcs){let cs=[];try{cs=await s.getCharacteristics()}catch(e){}for(const c of cs){if(c.properties.writeWithoutResponse||c.properties.write)all.push(c)}}
   const pick=u=>all.find(c=>c.uuid.startsWith('0000'+u));
   ch=pick('ff02')||pick('ae01')||pick('ff01')||all[0]||null;
@@ -177,7 +185,7 @@ async function print(L){
 
 // ---------- זרימה ----------
 const NOBT=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)?'באייפון: פתח את הכתובת באפליקציית Bluefy (לא בספארי)':'אין בלוטות׳ בדפדפן הזה – פתח את הכתובת באפליקציית כרום';
-function heb(e){const m=String(e&&e.message||e);if(/cancel/i.test(m))return 'לא נבחרה מדפסת';if(/gesture/i.test(m))return 'לחץ "חבר מדפסת"';if(/not supported|undefined/i.test(m))return NOBT();if(/GATT|disconnect|network/i.test(m))return 'החיבור למדפסת נכשל – ודא שהיא דולקת ושאין טלפון אחר מחובר אליה';return 'שגיאה: '+m}
+function heb(e){const m=String(e&&e.message||e);if(/cancel/i.test(m))return 'לא נבחרה מדפסת';if(/gesture/i.test(m))return 'לחץ "חבר מדפסת"';if(/not supported|undefined/i.test(m))return NOBT();if(/GATT|disconnect|network/i.test(m))return 'החיבור למדפסת נכשל – ודא שהיא דולקת ושאין טלפון אחר מחובר אליה';return 'שגיאה: '+(e&&e.name?e.name+' – ':'')+m+(/iPhone|iPad/.test(navigator.userAgent)?' | באייפון: הגדרות ← Bluefy ← בלוטות׳ מופעל':'')}
 function say(t){$('msg').textContent=t;$('bmsg').textContent=t}
 function handle(text){
   clearInterval(timer);const L=parse(text);if(!L.name){say('לא שמעתי שם מוצר – נסה שוב');return}
