@@ -176,11 +176,16 @@ $('go').onclick=()=>{clearInterval(timer);const L=parse($('txt').value);if(!L.na
 $('txt').onkeydown=e=>{if(e.key==='Enter')handle($('txt').value)};
 $('bt').onclick=()=>{say('מחפש מדפסת…');if(!navigator.bluetooth){say('אין בלוטות׳ בדפדפן הזה – פתח את הכתובת באפליקציית כרום');return}return connect().then(()=>{$('bt').style.background='';$('bt').style.color='';say('המדפסת מחוברת');if(pending)print(pending).catch(e=>say(heb(e)))}).catch(e=>say(heb(e)))};
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-if(SR){const r=new SR();r.lang='he-IL';r.interimResults=false;r.maxAlternatives=1;
-  r.onresult=e=>handle(e.results[0][0].transcript);
-  r.onerror=e=>say('בעיה במיקרופון: '+e.error);
-  r.onend=()=>{$('mic').classList.remove('on');$('mic').textContent='🎤 לחץ ודבר'};
-  $('mic').onclick=()=>{clearInterval(timer);try{r.start();$('mic').classList.add('on');$('mic').textContent='מקשיב…';say('')}catch(e){}};
+if(SR){const r=new SR();r.lang='he-IL';r.interimResults=true;r.continuous=false;r.maxAlternatives=1;
+  let on=false,heard='',done=false,quiet=null,cap=null;
+  const finish=()=>{clearTimeout(quiet);clearTimeout(cap);if(on){try{r.stop()}catch(e){}}if(!done&&heard){done=true;handle(heard)}};
+  r.onresult=e=>{let t='',fin=false;for(let i=0;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=true}
+    heard=t.trim();$('txt').value=heard;clearTimeout(quiet);if(fin)finish();else quiet=setTimeout(finish,1500)};
+  r.onspeechend=()=>finish();
+  r.onerror=e=>{if(e.error!=='aborted'&&e.error!=='no-speech')say('בעיה במיקרופון: '+e.error);else if(e.error==='no-speech')say('לא שמעתי – נסה שוב')};
+  r.onend=()=>{on=false;clearTimeout(quiet);clearTimeout(cap);$('mic').classList.remove('on');$('mic').textContent='🎤 לחץ ודבר';if(!done&&heard){done=true;handle(heard)}};
+  $('mic').onclick=()=>{clearInterval(timer);if(on){finish();return}
+    heard='';done=false;try{r.start();on=true;$('mic').classList.add('on');$('mic').textContent='מקשיב… (לחץ לסיום)';say('');cap=setTimeout(finish,10000)}catch(e){}};
 }else $('mic').onclick=()=>say('אין זיהוי קולי בדפדפן – פתח בכרום');
 
 // ---------- מוצרים אחרונים ----------
