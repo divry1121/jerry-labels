@@ -26,7 +26,7 @@ details{margin-top:16px;color:var(--mut)}input[type=number]{width:70px;font:inhe
 </style>
 </head>
 <body>
-<h1>מדבקות ג'רי <small style="font-size:13px;color:#888">גרסה 12</small></h1>
+<h1>מדבקות ג'רי <small style="font-size:13px;color:#888">גרסה 13</small></h1>
 <button id="mic">🎤 לחץ ודבר</button>
 <input id="txt" placeholder="או כתוב: מוצרלה 5 מדבקות תוקף 7 ימים">
 <div class="row"><button id="go">הדפס</button><button id="stop">עצור</button></div>
@@ -188,6 +188,7 @@ $('stop').onclick=()=>{clearInterval(timer);say('נעצר')};
 $('go').onclick=()=>{clearInterval(timer);const L=parse($('txt').value);if(!L.name)return say('אין שם מוצר');last=L;print(L).catch(e=>say(heb(e)))};
 $('txt').onkeydown=e=>{if(e.key==='Enter')handle($('txt').value)};
 $('bt').onclick=()=>{say('מחפש מדפסת…');if(!navigator.bluetooth){say(NOBT());return}return connect().then(()=>{$('bt').style.background='';$('bt').style.color='';say('המדפסת מחוברת');if(pending)print(pending).catch(e=>say(heb(e)))}).catch(e=>say(heb(e)))};
+function kbd(){$('txt').value='';$('txt').focus();say('🎤 לחץ על המיקרופון שבמקלדת, דבר, ואז "אישור" / Enter')}
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 if(SR){const r=new SR();r.lang='he-IL';r.interimResults=true;r.continuous=false;r.maxAlternatives=1;
   let on=false,heard='',done=false,quiet=null,cap=null;
@@ -195,11 +196,15 @@ if(SR){const r=new SR();r.lang='he-IL';r.interimResults=true;r.continuous=false;
   r.onresult=e=>{let t='',fin=false;for(let i=0;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=true}
     heard=t.trim();$('txt').value=heard;clearTimeout(quiet);if(fin)finish();else quiet=setTimeout(finish,1500)};
   r.onspeechend=()=>finish();
-  r.onerror=e=>{if(e.error!=='aborted'&&e.error!=='no-speech')say('בעיה במיקרופון: '+e.error);else if(e.error==='no-speech')say('לא שמעתי – נסה שוב')};
+  r.onerror=e=>{
+    if(e.error==='service-not-allowed'||e.error==='not-allowed'||e.error==='audio-capture'){noSR=true;ls.set('nosr','1');stopUI();kbd();return}
+    if(e.error!=='aborted'&&e.error!=='no-speech')say('בעיה במיקרופון: '+e.error);else if(e.error==='no-speech')say('לא שמעתי – נסה שוב')};
   r.onend=()=>{on=false;clearTimeout(quiet);clearTimeout(cap);$('mic').classList.remove('on');$('mic').textContent='🎤 לחץ ודבר';if(!done&&heard){done=true;handle(heard)}};
-  $('mic').onclick=()=>{clearInterval(timer);if(on){finish();return}
+  const stopUI=()=>{on=false;clearTimeout(quiet);clearTimeout(cap);try{r.abort()}catch(e){}$('mic').classList.remove('on');$('mic').textContent='🎤 לחץ ודבר'};
+  let noSR=ls.get('nosr','')==='1';
+  $('mic').onclick=()=>{clearInterval(timer);if(noSR){kbd();return}if(on){finish();return}
     heard='';done=false;try{r.start();on=true;$('mic').classList.add('on');$('mic').textContent='מקשיב… (לחץ לסיום)';say('');cap=setTimeout(finish,10000)}catch(e){}};
-}else $('mic').onclick=()=>{$('txt').focus();say('לחץ על המיקרופון במקלדת, דבר, ואז "אישור" / Enter');};
+}else $('mic').onclick=()=>kbd();
 
 // ---------- מוצרים אחרונים ----------
 function addHist(n){let h=JSON.parse(ls.get('hist','[]'));h=[n,...h.filter(x=>x!==n)].slice(0,12);ls.set('hist',JSON.stringify(h));showHist()}
