@@ -26,7 +26,7 @@ details{margin-top:16px;color:var(--mut)}input[type=number]{width:70px;font:inhe
 </style>
 </head>
 <body>
-<h1>מדבקות ג'רי <small style="font-size:13px;color:#888">גרסה 8</small></h1>
+<h1>מדבקות ג'רי <small style="font-size:13px;color:#888">גרסה 10</small></h1>
 <button id="mic">🎤 לחץ ודבר</button>
 <input id="txt" placeholder="או כתוב: מוצרלה 5 מדבקות תוקף 7 ימים">
 <div class="row"><button id="go">הדפס</button><button id="stop">עצור</button></div>
@@ -45,6 +45,7 @@ details{margin-top:16px;color:var(--mut)}input[type=number]{width:70px;font:inhe
 <script>
 {
 const $=id=>document.getElementById(id);
+try{const n=new URLSearchParams(location.search).get('n');if(n){document.querySelector('h1').firstChild.textContent='מדבקות '+n+' ';document.title='מדבקות '+n}}catch(e){}
 const DOT=8; // 203dpi ≈ 8 נקודות למ"מ
 let ch=null, timer=null, last=null, pending=null;
 
@@ -195,7 +196,7 @@ if(SR){const r=new SR();r.lang='he-IL';r.interimResults=true;r.continuous=false;
   r.onend=()=>{on=false;clearTimeout(quiet);clearTimeout(cap);$('mic').classList.remove('on');$('mic').textContent='🎤 לחץ ודבר';if(!done&&heard){done=true;handle(heard)}};
   $('mic').onclick=()=>{clearInterval(timer);if(on){finish();return}
     heard='';done=false;try{r.start();on=true;$('mic').classList.add('on');$('mic').textContent='מקשיב… (לחץ לסיום)';say('');cap=setTimeout(finish,10000)}catch(e){}};
-}else $('mic').onclick=()=>say('אין זיהוי קולי בדפדפן – פתח בכרום');
+}else $('mic').onclick=()=>{$('txt').focus();say('לחץ על המיקרופון במקלדת, דבר, ואז "אישור" / Enter');};
 
 // ---------- מוצרים אחרונים ----------
 function addHist(n){let h=JSON.parse(ls.get('hist','[]'));h=[n,...h.filter(x=>x!==n)].slice(0,12);ls.set('hist',JSON.stringify(h));showHist()}
