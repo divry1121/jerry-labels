@@ -38,6 +38,7 @@ details{margin-top:16px;color:var(--mut)}input[type=number]{width:70px;font:inhe
 <div id="hist"></div>
 <details><summary>הגדרות מדבקה</summary>
 <p>רוחב (מ"מ) <input id="wmm" type="number" value="40"> גובה (מ"מ) <input id="hmm" type="number" value="30"></p>
+<p>גודל חבילה <select id="chs"><option>20</option><option>128</option></select></p>
 <p>כהות (1-15) <input id="dens" type="number" value="15"></p>
 <p>דוגמאות דיבור:<br>"מוצרלה חמש מדבקות"<br>"סלט טונה שלוש מדבקות תוקף שלושה ימים"<br>"רוטב עגבניות תוקף שבוע"<br>"בורטה 2 תוקף עד 12.12"</p>
 </details>
@@ -49,7 +50,7 @@ let ch=null, timer=null, last=null, pending=null;
 
 // ---------- הגדרות ----------
 const ls={get(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-for(const k of ['wmm','hmm','dens']){$(k).value=ls.get(k,$(k).value);$(k).onchange=()=>{ls.set(k,$(k).value);if(last)draw(last)}}
+for(const k of ['wmm','hmm','dens','chs']){$(k).value=ls.get(k,$(k).value);$(k).onchange=()=>{ls.set(k,$(k).value);if(last)draw(last)}}
 
 // ---------- פענוח דיבור ----------
 const NUM={'אחת':1,'אחד':1,'שתיים':2,'שניים':2,'שתי':2,'שני':2,'שלוש':3,'שלושה':3,'ארבע':4,'ארבעה':4,'חמש':5,'חמישה':5,'שש':6,'שישה':6,'שבע':7,'שבעה':7,'שמונה':8,'תשע':9,'תשעה':9,'עשר':10,'עשרה':10,'עשרים':20,'שלושים':30,'ארבעים':40,'חמישים':50};
@@ -129,13 +130,15 @@ async function connect(){
   const pick=u=>all.find(c=>c.uuid.startsWith('0000'+u));
   ch=pick('ff02')||pick('ae01')||pick('ff01')||all[0]||null;
   if(!ch)throw new Error('לא נמצא ערוץ כתיבה');
+  try{for(const sv of await srv.getPrimaryServices()){for(const c of await sv.getCharacteristics()){if(c.properties.notify&&c.uuid.startsWith('0000ff03')){await c.startNotifications();c.addEventListener('characteristicvaluechanged',ev=>{const v=new Uint8Array(ev.target.value.buffer);const hx=[...v].map(b=>b.toString(16).padStart(2,'0')).join(' ');$('dbg').textContent=(dev.name||'')+' · '+ch.uuid.slice(4,8)+' · מדפסת: '+hx})}}}}catch(e){}
   $('bt').textContent='מחובר: '+(dev.name||'מדפסת');
   $('dbg').textContent=(dev.name||'?')+' · '+ch.uuid.slice(4,8);
 }
+let CH=20;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function send(bytes){
-  for(let i=0;i<bytes.length;i+=128){const part=bytes.slice(i,i+128);
-    if(ch.properties.writeWithoutResponse)await ch.writeValueWithoutResponse(part);else await ch.writeValue(part);await sleep(20)}
+  for(let i=0;i<bytes.length;i+=CH){const part=bytes.slice(i,i+CH);
+    if(ch.properties.writeWithoutResponse)await ch.writeValueWithoutResponse(part);else await ch.writeValue(part);await sleep(CH>20?20:8)}
 }
 function raster(){
   const c=$('cv'),W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data,wb=W/8;
@@ -145,7 +148,7 @@ function raster(){
 }
 async function print(L){
   if(!ch){pending=L;say('⬇ לחץ "חבר מדפסת" – ההדפסה תצא מיד אחרי החיבור');$('bt').style.background='#e8531f';$('bt').style.color='#fff';return}
-  pending=null;
+  pending=null;CH=+$('chs').value||20;
   draw(L);const c=$('cv'),img=raster(),dens=Math.max(1,Math.min(15,+$('dens').value||15));
   const head=img.slice(0,8),body=img.slice(8);
   for(let i=1;i<=L.count;i++){
