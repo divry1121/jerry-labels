@@ -90,6 +90,8 @@ function parse(raw){
   } else if((m=s.match(/ (?:תוקף|תפוגה) (\d+) /))){days=+m[1];s=s.replace(m[0],' ')}
   else if((m=s.match(/ ל (\d+) (ימים|יום|שבועות|שבוע|חודשים|חודש) /))){const u=m[2];days=+m[1]*(u.startsWith('שבוע')?7:u.startsWith('חוד')?30:1);s=s.replace(m[0],' ')}
   else if((m=s.match(/ ל(שבוע|חודש|יום) /))){days=m[1]==='שבוע'?7:m[1]==='חודש'?30:1;s=s.replace(m[0],' ')}
+  else if((m=s.match(/ (\d+) (ימים|יום|שבועות|חודשים) /))){const u=m[2];days=+m[1]*(u.startsWith('שבוע')?7:u.startsWith('חוד')?30:1);s=s.replace(m[0],' ')}
+  else if((m=s.match(/ (שבוע|חודש) $/))){days=m[1]==='שבוע'?7:30;s=s.replace(m[0],' ')}
   if(days!=null){exp=new Date(today);exp.setDate(exp.getDate()+days)}
   if((m=s.match(/ (\d+) (מדבקות|מדבקה|עותקים|יחידות) /))){count=+m[1];s=s.replace(m[0],' ')}
   else if((m=s.match(/ (מדבקות|מדבקה) (\d+) /))){count=+m[2];s=s.replace(m[0],' ')}
