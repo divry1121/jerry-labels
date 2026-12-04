@@ -77,7 +77,7 @@ function parse(raw){
   if((m=s.match(/ (\d+) (מדבקות|מדבקה|עותקים|יחידות) /))){count=+m[1];s=s.replace(m[0],' ')}
   else if((m=s.match(/ (מדבקות|מדבקה) (\d+) /))){count=+m[2];s=s.replace(m[0],' ')}
   else if((m=s.match(/ (\d+) $/))){count=+m[1];s=s.replace(m[0],' ')}
-  s=s.replace(/ (מדבקות|מדבקה|תוקף|תאריך|עם|של|ו) /g,' ').replace(/\s+/g,' ').trim();
+  s=s.replace(/ (מדבקות|מדבקה|תוקף|תאריך) /g,' ').replace(/\s+/g,' ').trim().replace(/^(עם|של|ו)\s+|\s+(עם|של|ו)$/g,'').trim();
   count=Math.max(1,Math.min(count,50));
   return {name:s,count,exp:none?null:exp,made:exp?today:null};
 }
