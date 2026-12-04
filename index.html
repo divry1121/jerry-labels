@@ -38,7 +38,7 @@ details{margin-top:16px;color:var(--mut)}input[type=number]{width:70px;font:inhe
 <div id="hist"></div>
 <details><summary>הגדרות מדבקה</summary>
 <p>רוחב (מ"מ) <input id="wmm" type="number" value="40"> גובה (מ"מ) <input id="hmm" type="number" value="30"></p>
-<p>כהות (1-15) <input id="dens" type="number" value="10"></p>
+<p>כהות (1-15) <input id="dens" type="number" value="15"></p>
 <p>דוגמאות דיבור:<br>"מוצרלה חמש מדבקות"<br>"סלט טונה שלוש מדבקות תוקף שלושה ימים"<br>"רוטב עגבניות תוקף שבוע"<br>"בורטה 2 תוקף עד 12.12"</p>
 </details>
 <script>
@@ -59,10 +59,22 @@ function norm(s){
   s=s.replace(/ יומיים /g,' 2 ימים ').replace(/ שבועיים /g,' 14 ימים ').replace(/ חודשיים /g,' 60 ימים ');
   for(const [w,n] of Object.entries(NUM)) s=s.replace(new RegExp(' (ו)?'+w+' ','g'),' '+n+' ');
   s=s.replace(/ (\d+) ו(\d) /g,(m,a,b)=>' '+(+a+ +b)+' '); // עשרים וחמש
+  s=s.replace(/ ל-?יומיים /g,' ל 2 ימים ').replace(/ ל-?שבועיים /g,' ל 14 ימים ').replace(/ ל-?חודשיים /g,' ל 60 ימים ');
+  for(const [w,n] of Object.entries(NUM)) s=s.replace(new RegExp(' ל-?'+w+' ','g'),' ל '+n+' ');
+  s=s.replace(/ ל-(\d)/g,' ל $1');
   return s.replace(/\s+/g,' ').trim();
 }
+const KEEP_L=['לבנה','לבניה','לחם','לחמני','לימון','לקט','לזניה','לביבות','לוז','לפת','לטקס','לאבנה','לבבות'];
+function stripFiller(s){
+  const m=s.match(/^ (?:בבקשה )?(?:תעשה|תעשי|תכין|תכיני|תדפיס|תדפיסי|תן|תני|הדפס|צריך|אני צריך|רוצה|אני רוצה)( לי)?( מדבקה| מדבקות)?( של| עבור)? /);
+  if(!m)return s;
+  s=' '+s.slice(m[0].length);
+  const w=s.trim().split(' ')[0]||'';
+  if(w.length>2&&w.startsWith('ל')&&!KEEP_L.some(k=>w.startsWith(k)))s=' '+s.trim().slice(1);
+  return ' '+s.trim()+' ';
+}
 function parse(raw){
-  let s=' '+norm(raw)+' ', days=null, exp=null, count=1, none=false;
+  let s=stripFiller(' '+norm(raw)+' '), days=null, exp=null, count=1, none=false;
   const today=new Date();today.setHours(0,0,0,0);
   if(/ (בלי|ללא) (תוקף|תאריך) /.test(s)){none=true;s=s.replace(/ (בלי|ללא) (תוקף|תאריך) /,' ')}
   let m;
@@ -75,6 +87,8 @@ function parse(raw){
   } else if((m=s.match(/ (?:תוקף|תפוגה|בתוקף)( של)? (\d+)? ?(ימים|יום|שבועות|שבוע|חודשים|חודש) /))){
     const n=m[2]?+m[2]:1, u=m[3]; days=n*(u.startsWith('שבוע')?7:u.startsWith('חוד')?30:1); s=s.replace(m[0],' ');
   } else if((m=s.match(/ (?:תוקף|תפוגה) (\d+) /))){days=+m[1];s=s.replace(m[0],' ')}
+  else if((m=s.match(/ ל (\d+) (ימים|יום|שבועות|שבוע|חודשים|חודש) /))){const u=m[2];days=+m[1]*(u.startsWith('שבוע')?7:u.startsWith('חוד')?30:1);s=s.replace(m[0],' ')}
+  else if((m=s.match(/ ל(שבוע|חודש|יום) /))){days=m[1]==='שבוע'?7:m[1]==='חודש'?30:1;s=s.replace(m[0],' ')}
   if(days!=null){exp=new Date(today);exp.setDate(exp.getDate()+days)}
   if((m=s.match(/ (\d+) (מדבקות|מדבקה|עותקים|יחידות) /))){count=+m[1];s=s.replace(m[0],' ')}
   else if((m=s.match(/ (מדבקות|מדבקה) (\d+) /))){count=+m[2];s=s.replace(m[0],' ')}
@@ -121,7 +135,7 @@ async function connect(){
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function send(bytes){
   for(let i=0;i<bytes.length;i+=128){const part=bytes.slice(i,i+128);
-    if(ch.properties.writeWithoutResponse)await ch.writeValueWithoutResponse(part);else await ch.writeValue(part);await sleep(25)}
+    if(ch.properties.writeWithoutResponse)await ch.writeValueWithoutResponse(part);else await ch.writeValue(part);await sleep(20)}
 }
 function raster(){
   const c=$('cv'),W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data,wb=W/8;
@@ -132,15 +146,21 @@ function raster(){
 async function print(L){
   if(!ch){pending=L;say('⬇ לחץ "חבר מדפסת" – ההדפסה תצא מיד אחרי החיבור');$('bt').style.background='#e8531f';$('bt').style.color='#fff';return}
   pending=null;
-  draw(L);const img=raster(),dens=Math.max(1,Math.min(15,+$('dens').value||10));
+  draw(L);const c=$('cv'),img=raster(),dens=Math.max(1,Math.min(15,+$('dens').value||15));
+  const head=img.slice(0,8),body=img.slice(8);
   for(let i=1;i<=L.count;i++){
     say('מדפיס '+i+' מתוך '+L.count);
-    await send(new Uint8Array([0x1b,0x40, 0x1b,0x4e,0x0d,5, 0x1b,0x4e,0x04,dens, 0x1f,0x11,0x0a]));
-    await send(img);
-    await send(new Uint8Array([0x1f,0xf0,0x05,0x00, 0x1f,0xf0,0x03,0x00]));
-    await sleep(600);
+    await send(new Uint8Array([0x1b,0x4e,0x0d,5]));await sleep(30);
+    await send(new Uint8Array([0x1b,0x4e,0x04,dens]));await sleep(30);
+    await send(new Uint8Array([0x1f,0x11,0x0a]));await sleep(30);
+    await send(head);
+    await send(body);
+    await sleep(300);
+    await send(new Uint8Array([0x1f,0xf0,0x05,0x00]));await sleep(30);
+    await send(new Uint8Array([0x1f,0xf0,0x03,0x00]));
+    await sleep(800);
   }
-  say('✔ הודפסו '+L.count+' מדבקות');addHist(L.name);
+  say('✔ נשלחו '+L.count+' מדבקות');addHist(L.name);
 }
 
 // ---------- זרימה ----------
