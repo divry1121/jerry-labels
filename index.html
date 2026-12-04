@@ -26,7 +26,7 @@ details{margin-top:16px;color:var(--mut)}input[type=number]{width:70px;font:inhe
 </style>
 </head>
 <body>
-<h1>מדבקות ג'רי <small style="font-size:13px;color:#888">גרסה 17</small></h1>
+<h1>מדבקות ג'רי <small style="font-size:13px;color:#888">גרסה 18</small></h1>
 <button id="mic">🎤 לחץ ודבר</button>
 <input id="txt" placeholder="או כתוב: מוצרלה 5 מדבקות תוקף 7 ימים">
 <div class="row"><button id="go">הדפס</button><button id="stop">עצור</button></div>
@@ -152,11 +152,14 @@ async function connect(){
   $('bt').textContent='מחובר: '+(dev.name||'מדפסת');
   $('dbg').textContent=(dev.name||'?')+' · '+ch.uuid.slice(4,8);
 }
-let CH=20,STEP='';const IOS=/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)&&'ontouchend' in document;
+let CH=20,STEP='',WM='',SENT=0;const IOS=/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)&&'ontouchend' in document;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function send(bytes){
   for(let i=0;i<bytes.length;i+=CH){const part=bytes.slice(i,i+CH);
-    if(ch.properties.writeWithoutResponse&&ch.writeValueWithoutResponse){await ch.writeValueWithoutResponse(part);await sleep(IOS?4:(CH>20?20:8))}else if(ch.writeValueWithResponse)await ch.writeValueWithResponse(part);else await ch.writeValue(part)}
+    const withResp=IOS&&ch.properties.write; // אייפון: כתיבה עם אישור מהמדפסת על כל חבילה – לא הולך לאיבוד
+    if(!withResp&&ch.properties.writeWithoutResponse&&ch.writeValueWithoutResponse){await ch.writeValueWithoutResponse(part);await sleep(IOS?15:(CH>20?20:8));WM='בלי אישור'}
+    else if(ch.writeValueWithResponse){await ch.writeValueWithResponse(part);WM='עם אישור'}else{await ch.writeValue(part);WM='רגיל'}
+    SENT+=part.length}
 }
 function raster(){
   const c=$('cv'),W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data;
@@ -182,7 +185,7 @@ async function print(L){
     await send(new Uint8Array([0x1f,0xf0,0x03,0x00]));
     await sleep(800);
   }
-  say('✔ נשלחו '+L.count+' מדבקות');addHist(L.name);
+  say('✔ נשלחו '+L.count+' מדבקות');$('dbg').textContent=(ch.service&&ch.service.device&&ch.service.device.name||'')+' · '+ch.uuid.slice(4,8)+' · '+WM+' · '+SENT+' בתים · חבילה '+CH+(IOS?' · אייפון':'');SENT=0;addHist(L.name);
 }
 
 // ---------- זרימה ----------
