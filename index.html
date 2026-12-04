@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>מדבקות ג'רי</title>
+<style>
+:root{--bg:#fff;--ink:#111;--acc:#e8531f;--mut:#666;--box:#f3f3f3}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 Arial,sans-serif;padding:14px;max-width:520px;margin-inline:auto}
+h1{font-size:22px;margin:0 0 10px}
+button{font:inherit;border:0;border-radius:14px;padding:14px;cursor:pointer}
+#mic{width:100%;height:150px;font-size:30px;font-weight:bold;background:var(--acc);color:#fff}
+#mic.on{background:#b00}
+#txt{width:100%;font:inherit;padding:12px;border:2px solid #ccc;border-radius:12px;margin-top:10px}
+.row{display:flex;gap:8px;margin-top:10px}.row>*{flex:1}
+#go{background:#111;color:#fff}#stop{background:#ccc}
+#prev{margin-top:12px;background:var(--box);border-radius:12px;padding:10px;text-align:center}
+#cv{border:1px solid #999;max-width:100%;background:#fff;image-rendering:pixelated}
+#msg{min-height:28px;font-weight:bold;margin-top:8px}
+#bt{background:#ddd;width:100%;margin-top:10px}
+#hist button{background:var(--box);margin:4px;padding:10px 12px;font-size:16px}
+details{margin-top:16px;color:var(--mut)}input[type=number]{width:70px;font:inherit}
+</style>
+</head>
+<body>
+<h1>מדבקות ג'רי</h1>
+<button id="mic">🎤 לחץ ודבר</button>
+<input id="txt" placeholder="או כתוב: מוצרלה 5 מדבקות תוקף 7 ימים">
+<div class="row"><button id="go">הדפס</button><button id="stop">עצור</button></div>
+<div id="msg"></div>
+<div id="prev"><canvas id="cv"></canvas><div id="sum"></div></div>
+<button id="bt">חבר מדפסת</button>
+<div id="hist"></div>
+<details><summary>הגדרות מדבקה</summary>
+<p>רוחב (מ"מ) <input id="wmm" type="number" value="40"> גובה (מ"מ) <input id="hmm" type="number" value="30"></p>
+<p>כהות (1-15) <input id="dens" type="number" value="10"></p>
+<p>דוגמאות דיבור:<br>"מוצרלה חמש מדבקות"<br>"סלט טונה שלוש מדבקות תוקף שלושה ימים"<br>"רוטב עגבניות תוקף שבוע"<br>"בורטה 2 תוקף עד 12.12"</p>
+</details>
+<script>
+{
+const $=id=>document.getElementById(id);
+const DOT=8; // 203dpi ≈ 8 נקודות למ"מ
+let ch=null, timer=null, last=null;
+
+// ---------- הגדרות ----------
+const ls={get(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+for(const k of ['wmm','hmm','dens']){$(k).value=ls.get(k,$(k).value);$(k).onchange=()=>{ls.set(k,$(k).value);if(last)draw(last)}}
+
+// ---------- פענוח דיבור ----------
+const NUM={'אחת':1,'אחד':1,'שתיים':2,'שניים':2,'שתי':2,'שני':2,'שלוש':3,'שלושה':3,'ארבע':4,'ארבעה':4,'חמש':5,'חמישה':5,'שש':6,'שישה':6,'שבע':7,'שבעה':7,'שמונה':8,'תשע':9,'תשעה':9,'עשר':10,'עשרה':10,'עשרים':20,'שלושים':30,'ארבעים':40,'חמישים':50};
+const MON={'ינואר':1,'פברואר':2,'מרץ':3,'מרס':3,'אפריל':4,'מאי':5,'יוני':6,'יולי':7,'אוגוסט':8,'ספטמבר':9,'אוקטובר':10,'נובמבר':11,'דצמבר':12};
+function norm(s){
+  s=' '+s.replace(/[,!?]/g,' ').replace(/\s+/g,' ')+' ';
+  s=s.replace(/ יומיים /g,' 2 ימים ').replace(/ שבועיים /g,' 14 ימים ').replace(/ חודשיים /g,' 60 ימים ');
+  for(const [w,n] of Object.entries(NUM)) s=s.replace(new RegExp(' (ו)?'+w+' ','g'),' '+n+' ');
+  s=s.replace(/ (\d+) ו(\d) /g,(m,a,b)=>' '+(+a+ +b)+' '); // עשרים וחמש
+  return s.replace(/\s+/g,' ').trim();
+}
+function parse(raw){
+  let s=' '+norm(raw)+' ', days=null, exp=null, count=1, none=false;
+  const today=new Date();today.setHours(0,0,0,0);
+  if(/ (בלי|ללא) (תוקף|תאריך) /.test(s)){none=true;s=s.replace(/ (בלי|ללא) (תוקף|תאריך) /,' ')}
+  let m;
+  // תוקף עד 12.12 / 12 בדצמבר
+  if((m=s.match(/ (?:תוקף|תפוגה|בתוקף)( עד)? (\d{1,2})[./ -](\d{1,2})(?:[./-](\d{2,4}))? /))){
+    let y=m[4]?+m[4]:today.getFullYear(); if(y<100)y+=2000;
+    exp=new Date(y,+m[3]-1,+m[2]); if(!m[4]&&exp<today)exp.setFullYear(y+1); s=s.replace(m[0],' ');
+  } else if((m=s.match(new RegExp(' (?:תוקף|תפוגה|בתוקף)( עד)? (\\d{1,2}) (?:ב|ל)?('+Object.keys(MON).join('|')+') ')))){
+    exp=new Date(today.getFullYear(),MON[m[3]]-1,+m[2]); if(exp<today)exp.setFullYear(exp.getFullYear()+1); s=s.replace(m[0],' ');
+  } else if((m=s.match(/ (?:תוקף|תפוגה|בתוקף)( של)? (\d+)? ?(ימים|יום|שבועות|שבוע|חודשים|חודש) /))){
+    const n=m[2]?+m[2]:1, u=m[3]; days=n*(u.startsWith('שבוע')?7:u.startsWith('חוד')?30:1); s=s.replace(m[0],' ');
+  } else if((m=s.match(/ (?:תוקף|תפוגה) (\d+) /))){days=+m[1];s=s.replace(m[0],' ')}
+  if(days!=null){exp=new Date(today);exp.setDate(exp.getDate()+days)}
+  if((m=s.match(/ (\d+) (מדבקות|מדבקה|עותקים|יחידות) /))){count=+m[1];s=s.replace(m[0],' ')}
+  else if((m=s.match(/ (מדבקות|מדבקה) (\d+) /))){count=+m[2];s=s.replace(m[0],' ')}
+  else if((m=s.match(/ (\d+) $/))){count=+m[1];s=s.replace(m[0],' ')}
+  s=s.replace(/ (מדבקות|מדבקה|תוקף|תאריך|עם|של|ו) /g,' ').replace(/\s+/g,' ').trim();
+  count=Math.max(1,Math.min(count,50));
+  return {name:s,count,exp:none?null:exp,made:exp?today:null};
+}
+const fmt=d=>String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getFullYear()).slice(2);
+
+// ---------- ציור מדבקה ----------
+function draw(L){
+  const W=Math.round($('wmm').value*DOT/8)*8, H=Math.round($('hmm').value*DOT), c=$('cv'), x=c.getContext('2d');
+  c.width=W;c.height=H;c.style.width=Math.min(W*1.2,480)+'px';
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#000';x.direction='rtl';x.textAlign='center';x.textBaseline='middle';
+  const lines=L.exp?['יוצר: '+fmt(L.made),'בתוקף עד: '+fmt(L.exp)]:[];
+  const small=Math.round(H*0.16), area=H-lines.length*small*1.15-8;
+  // שם המוצר – עד 2 שורות, הכי גדול שנכנס
+  let fs=Math.round(area*0.8), rows;
+  for(;fs>12;fs-=2){x.font='bold '+fs+'px Arial';rows=wrap(x,L.name,W-12);if(rows.length*fs*1.1<=area&&rows.length<=2)break}
+  rows.forEach((r,i)=>x.fillText(r,W/2,area/2-(rows.length-1)*fs*0.55+i*fs*1.1+4));
+  x.font='bold '+small+'px Arial';
+  lines.forEach((t,i)=>x.fillText(t,W/2,area+small*0.6+i*small*1.15));
+  $('sum').textContent=L.name+' · '+L.count+' מדבקות'+(L.exp?' · עד '+fmt(L.exp):' · בלי תאריך');
+}
+function wrap(x,t,max){const w=t.split(' ');const out=[];let cur='';for(const v of w){const n=cur?cur+' '+v:v;if(x.measureText(n).width>max&&cur){out.push(cur);cur=v}else cur=n}if(cur)out.push(cur);return out}
+
+// ---------- מדפסת ----------
+async function connect(){
+  const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[0xff00,0xae30,0x18f0,0xffe0,'49535343-fe7d-4ae5-8fa9-9fafd205e455','e7810a71-73ae-499d-8c15-faa9aef0c3f2']});
+  dev.addEventListener('gattserverdisconnected',()=>{ch=null;say('המדפסת התנתקה')});
+  const srv=await dev.gatt.connect();
+  for(const s of await srv.getPrimaryServices()){for(const c of await s.getCharacteristics()){if(c.properties.writeWithoutResponse||c.properties.write){ch=c;break}}if(ch)break}
+  if(!ch)throw new Error('לא נמצא ערוץ כתיבה');
+  $('bt').textContent='מחובר: '+(dev.name||'מדפסת');
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function send(bytes){
+  for(let i=0;i<bytes.length;i+=100){const part=bytes.slice(i,i+100);
+    if(ch.properties.writeWithoutResponse)await ch.writeValueWithoutResponse(part);else await ch.writeValue(part);await sleep(15)}
+}
+function raster(){
+  const c=$('cv'),W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data,wb=W/8;
+  const out=new Uint8Array(8+wb*H);out.set([0x1d,0x76,0x30,0x00,wb&255,wb>>8,H&255,H>>8]);
+  for(let y=0;y<H;y++)for(let xx=0;xx<W;xx++){const p=(y*W+xx)*4;if(d[p]+d[p+1]+d[p+2]<384)out[8+y*wb+(xx>>3)]|=0x80>>(xx&7)}
+  return out;
+}
+async function print(L){
+  if(!ch){say('לחץ "חבר מדפסת" ובחר את המדפסת');await connect()}
+  draw(L);const img=raster(),dens=Math.max(1,Math.min(15,+$('dens').value||10));
+  for(let i=1;i<=L.count;i++){
+    say('מדפיס '+i+' מתוך '+L.count);
+    await send(new Uint8Array([0x1b,0x4e,0x0d,5, 0x1b,0x4e,0x04,dens, 0x1f,0x11,0x0a]));
+    await send(img);
+    await send(new Uint8Array([0x1f,0xf0,0x05,0x00, 0x1f,0xf0,0x03,0x00]));
+    await sleep(600);
+  }
+  say('✔ הודפסו '+L.count+' מדבקות');addHist(L.name);
+}
+
+// ---------- זרימה ----------
+function say(t){$('msg').textContent=t}
+function handle(text){
+  clearInterval(timer);const L=parse(text);if(!L.name){say('לא שמעתי שם מוצר – נסה שוב');return}
+  last=L;$('txt').value=text;draw(L);let n=3;say('מדפיס בעוד '+n+'…');
+  timer=setInterval(()=>{n--;if(n>0)say('מדפיס בעוד '+n+'…');else{clearInterval(timer);print(L).catch(e=>say('שגיאה: '+e.message))}},1000);
+}
+$('stop').onclick=()=>{clearInterval(timer);say('נעצר')};
+$('go').onclick=()=>{clearInterval(timer);const L=parse($('txt').value);if(!L.name)return say('אין שם מוצר');last=L;print(L).catch(e=>say('שגיאה: '+e.message))};
+$('txt').onkeydown=e=>{if(e.key==='Enter')handle($('txt').value)};
+$('bt').onclick=()=>connect().then(()=>say('המדפסת מחוברת')).catch(e=>say('שגיאה: '+e.message));
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR){const r=new SR();r.lang='he-IL';r.interimResults=false;r.maxAlternatives=1;
+  r.onresult=e=>handle(e.results[0][0].transcript);
+  r.onerror=e=>say('בעיה במיקרופון: '+e.error);
+  r.onend=()=>{$('mic').classList.remove('on');$('mic').textContent='🎤 לחץ ודבר'};
+  $('mic').onclick=()=>{clearInterval(timer);try{r.start();$('mic').classList.add('on');$('mic').textContent='מקשיב…';say('')}catch(e){}};
+}else $('mic').onclick=()=>say('אין זיהוי קולי בדפדפן – פתח בכרום');
+
+// ---------- מוצרים אחרונים ----------
+function addHist(n){let h=JSON.parse(ls.get('hist','[]'));h=[n,...h.filter(x=>x!==n)].slice(0,12);ls.set('hist',JSON.stringify(h));showHist()}
+function showHist(){const h=JSON.parse(ls.get('hist','[]'));$('hist').innerHTML='';h.forEach(n=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{$('txt').value=n+' ';$('txt').focus()};$('hist').appendChild(b)})}
+showHist();
+draw(last=parse('מוצרלה 1 מדבקות תוקף 7 ימים'));
+window._parse=parse;
+}
+</script>
+</body>
+</html>
